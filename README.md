@@ -2,68 +2,57 @@
 
 # OpenDuets
 
-**Your own team of AI agents, in a chat app that runs on your computer.**
+**Human-like personal AI assistant for desktop, workflows and computer control.**
 
-[Website](https://www.openduet.com) · [Download](https://www.openduet.com/download) · [Releases](https://github.com/sabib360/openduets/releases/latest) · [Documentation](#documentation)
-
-![License](https://img.shields.io/badge/license-Apache--2.0-1084fe)
-![Platforms](https://img.shields.io/badge/platform-macOS%20%C2%B7%20Windows%20%C2%B7%20Ubuntu-2b2e3a)
-[![Release](https://img.shields.io/github/v/release/sabib360/openduets?label=release&color=1084fe&cacheSeconds=300)](https://github.com/sabib360/openduets/releases/latest)
+[Website](https://www.openduet.com) · [Download](https://www.openduet.com/download) · [Releases](https://github.com/sabib360/openduets/releases/latest) · [Architecture](ARCHITECTURE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md)
 
 </div>
 
-> **This repository hosts documentation and release downloads.** The application's source code is not published here.
+> This repository is the public showcase for OpenDuets: project overview, documentation, and release downloads. The
+> application source, server internals, and host-control implementation are not published here.
 
-## About
+OpenDuets is a desktop-first AI assistant built for local-first workflows, visual screen context, multi-channel
+communication, and controlled host automation. Each bot in the chat app is a real agent with its own instructions,
+model, workspace, memory, computer, and connected apps. It keeps sensitive state and control routines out of the
+public tree while still shipping a usable desktop product.
 
-OpenDuets is a desktop app, server, and phone client for running a team of agents you control. Each bot is a separate
-agent process with its own instructions, model, workspace, memory, computer, and connected apps. You message them like
-contacts; they work, ask for approval when an action is consequential, and report back in the same thread. Bots can
-work together in shared channels.
+---
 
-**Bring your own engine.** A bot runs on the Claude Code, Codex, or Grok CLI already installed and logged in on your
-machine, or on 20+ other engines: Gemini, Antigravity, Cursor, OpenCode, Kimi, Qwen, Cline, Hermes, Droid, DeepSeek,
-pi, any ACP-speaking CLI, and any OpenAI-compatible endpoint.
+## Core capabilities
 
-**Local first.** One harness server on `127.0.0.1` owns every agent process. Transcripts, keys, and events live in
-`~/.openduets`, not a cloud account. Optional services are outbound and off until you configure them.
+### 1. Desktop assistant and floating top-bar mode
 
-**Independent.** Not affiliated with, endorsed by, or associated with xAI, Meta, OpenAI, or Manus.
+- **Floating top bar and screen overlay.** A quick access bar stays available without taking over the workspace, and a
+  click-through overlay shows what a bot is doing on screen — click pulses, drag trails, typing, and the region a
+  vision read focused on.
+- **Voice and audio loop.** Dictation for the composer and into other apps, plus text-to-speech replies and take-turns
+  calls, so a bot can be used hands-free.
+- **Precision-first verification.** Higher-impact actions are broken into visible steps with a confirmation gate, and
+  the result of each step is reported before the run is treated as done.
 
-## Highlights
+### 2. Computer use and host control
 
-- **One agent per chat.** Per-bot instructions, model, avatar, workspace folder, memory, skills, and voice. Switch a
-  bot's model mid-conversation.
-- **Channels for context.** Keep work, personal, and each project in separate transcripts with their own roster and
-  shared instructions.
-- **Approvals you control.** Shell commands, file edits, outbound sends, purchases, and questions surface as inline
-  cards; consequential actions wait for your decision.
-- **A computer per bot.** A cloud Linux desktop, an isolated Local VM, a native Chromium, or the computer in front of
-  you, with live preview and human takeover.
-- **Connected apps.** A Composio project plus any MCP server you add, so bots can use Gmail, GitHub, Slack, Notion,
-  Linear, and other tools.
-- **Unattended automation.** Schedules, webhooks, app events, watches, saved workflows, and a morning brief.
-- **Voice both ways.** Spoken replies and take-turns calls through ElevenLabs, Fish Audio, Grok (xAI), built-in system
-  voices, or a local Chatterbox server, plus on-device dictation.
-- **Memory and skills.** Per-bot and team memory, style memory, and a skills library the bot can extend.
-- **Teams.** Share a department or import a team from one Markdown file; Team Cloud adds shared rooms and roles.
-- **Many surfaces.** Electron desktop, web UI, iOS and Android companion clients, phone web app, Telegram, WhatsApp
-  Business Cloud (text), Slack triggers, a Chrome side panel, and an MCP server.
+- **Windows host and browser integration.** Bots can drive the desktop, browser panels, and multi-step workflows on
+  Windows, macOS, and Ubuntu Xorg, under explicit approval and with sensitive automation internals kept private.
+- **Local-first execution.** Transcripts, keys, and events live in `~/.openduets`; the harness listens on loopback and
+  remote access is opt-in.
 
-## Download
+### 3. Channels, workflows, and extensibility
 
-Released builds embed the harness server; no separate setup is required.
+- **Multi-channel and workflow automation.** Messaging channels such as the native WhatsApp Business Cloud channel,
+  Telegram, and Slack triggers, plus schedules, webhooks, app events, and reusable workflows.
+- **Account and sync architecture.** Optional sign-in and profile sync with session management and a configurable web
+  endpoint; no account is required for local use.
 
-| Platform | Download | Notes |
-|---|---|---|
-| **macOS** (Apple silicon) | [OpenDuets.dmg](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets.dmg) | Signed and notarized. Drag to Applications and open. |
-| **macOS** (Intel) | [OpenDuets-intel.dmg](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets-intel.dmg) | Same app, built for Intel Macs. |
-| **Windows** (x64) | [OpenDuets-setup.exe](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets-setup.exe) | Per-user, no admin rights. Not code-signed yet: SmartScreen shows "unknown publisher", so choose **More info → Run anyway**. |
-| **Ubuntu 24.04** (x64) | [OpenDuets-amd64.deb](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets-amd64.deb) · [OpenDuets.AppImage](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets.AppImage) | Beta; GNOME is the supported desktop. Install the `.deb` with APT, or run the AppImage. |
+---
 
-You also need one agent CLI installed and logged in: [`claude`](https://claude.com/claude-code),
-[`codex`](https://github.com/openai/codex), or [`grok`](https://x.ai/cli). Detected engines appear in the model picker
-automatically.
+## Repository structure and source visibility
+
+- **Public showcase (`sabib360/openduets`).** Project overview, documentation, and release downloads, without
+  exposing private server, agent, or host-control implementation details.
+- **Private source and releases.** The core implementation and internal tooling are maintained in a private
+  repository; packaged builds and changelogs are distributed through this repository's
+  [Releases](https://github.com/sabib360/openduets/releases).
 
 ## Documentation
 
@@ -74,35 +63,26 @@ automatically.
 | [SECURITY.md](SECURITY.md) | How to report a vulnerability, supported versions, and the security model |
 | [LICENSE](LICENSE) | Apache License 2.0 |
 
-## Status
+## Privacy and security principles
 
-The loop works end to end: message → agent → streamed reply → tools → approvals → computer use. macOS and Windows
-have released builds; Ubuntu remains a beta.
+- **Least exposure.** Sensitive control routines, credentials, and internal service endpoints are excluded from the
+  public repository.
+- **User transparency.** Documented capabilities are separated from private implementation details, so it is clear
+  what is public and what is not.
+- **Responsible automation.** User oversight stays central during screen, browser, and host actions.
+- **Quiet by default.** Usage analytics are off until enabled; diagnostic exports exclude keys and conversations.
 
-Known limits:
+Report vulnerabilities through the private advisory flow described in [SECURITY.md](SECURITY.md), not a public issue.
 
-- Hosted and mobile connectivity is still being built.
-- The Windows installer is not code-signed; the Ubuntu package is a beta and Wayland host control is disabled.
-- A personal WhatsApp account is not linked; the native channel uses the Business Cloud API and a business number.
-- Cloud computers depend on Boat, a paid third-party service; connected apps depend on a Composio project.
-- Local host control is certified per platform and intentionally fail-closed.
+---
 
-## Privacy and security
+## Links and releases
 
-Usage analytics are **off by default** and anonymous; they never include keys, names, addresses, or conversations.
-Turn them on or off in **Settings → General → Usage analytics**. [PRIVACY.md](PRIVACY.md) explains every category.
+- **Website:** [www.openduet.com](https://www.openduet.com)
+- **Download:** [www.openduet.com/download](https://www.openduet.com/download)
+- **Releases and changelogs:** [github.com/sabib360/openduets/releases](https://github.com/sabib360/openduets/releases)
+- **Issues:** [github.com/sabib360/openduets/issues](https://github.com/sabib360/openduets/issues)
+- **Support development:** [GitHub Sponsors](https://github.com/sponsors/sabib360)
 
-Report vulnerabilities through this repository's private advisory flow, described in [SECURITY.md](SECURITY.md), not
-a public issue.
-
-## Feedback and support
-
-- Bugs and feature requests: [Issues](https://github.com/sabib360/openduets/issues).
-- Diagnostics exported from Settings exclude keys and conversations and are safe to attach.
-- Development is supported through [GitHub Sponsors](https://github.com/sponsors/sabib360).
-
-## License
-
-The OpenDuets application is distributed under the [Apache License 2.0](LICENSE). Bundled third-party components keep
-their own licenses, which ship with the app. Product names such as Grok, Meta Muse, ChatGPT, and Claude are trademarks
-of their respective owners. OpenDuets is an independent project and is not affiliated with or endorsed by any of them.
+Product names such as Grok, Meta Muse, ChatGPT, and Claude are trademarks of their respective owners. OpenDuets is an
+independent project and is not affiliated with or endorsed by any of them.
