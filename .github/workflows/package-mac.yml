@@ -1,0 +1,108 @@
+# macOS installers (arm64 + x64), built on a real Apple-silicon runner and
+# published as a workflow artifact.
+#
+# Ad-hoc signed on purpose: this lane needs no Apple secrets, so anyone can
+# verify packaging. The canonical Developer ID signed and notarized artifacts
+# come from release.yml, which imports the certificate and App Store Connect
+# key only when they exist as repository secrets.
+#
+# Deliberately artifact-only: the full release workflow is the one place
+# allowed to create a GitHub release, and its mac job is the one that signs
+# with a Developer ID and notarizes.
+name: Package macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit/tag/branch to build (defaults to the branch this is run from)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: DMG + ZIP (arm64, x64)
+    # macos-14 is no longer a GitHub-hosted image; 15 is the arm64 runner that builds both.
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Verify the Xcode command line tools
+        run: |
+          xcode-select -p
+          for tool in swiftc lipo hdiutil codesign xcrun; do
+            command -v "$tool" > /dev/null || {
+              echo "::error::$tool is missing from the runner image"; exit 1; }
+          done
+          swiftc --version
+      - run: pnpm install --frozen-lockfile
+      - name: Clean generated output
+        run: rm -rf dist dist-server dist-native release
+      - name: Typecheck the release tree
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm typecheck
+      - name: Build the universal speech helper and package both architectures
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.OPENDUETS_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.OPENDUETS_SUPABASE_ANON_KEY }}
+          OPENDUETS_WEB_URL: ${{ vars.OPENDUETS_WEB_URL }}
+        run: pnpm package:mac:adhoc
+      - name: "Gate: both packaged apps use the canonical updater feed"
+        run: |
+          for app in release/mac-arm64/OpenDuets.app release/mac/OpenDuets.app; do
+            update="$app/Contents/Resources/app-update.yml"
+            test -f "$update" || { echo "::error::missing $update"; exit 1; }
+            grep -Eq '^owner: sabib360$' "$update" || { echo "::error::wrong update owner in $update"; exit 1; }
+            grep -Eq '^repo: openduets$' "$update" || { echo "::error::wrong update repo in $update"; exit 1; }
+          done
+      - name: "Gate: both ad-hoc signed apps verify"
+        run: |
+          for app in release/mac-arm64/OpenDuets.app release/mac/OpenDuets.app; do
+            codesign --verify --deep --strict "$app"
+            codesign -dv --verbose=4 "$app" 2>&1 | grep -q '^Signature=adhoc$' || {
+              echo "::error::$app is not ad-hoc signed"; exit 1; }
+            res="$app/Contents/Resources"
+            bin="$res/cloudflared/cloudflared"
+            test -x "$bin" || { echo "::error::missing executable $bin"; exit 1; }
+            codesign --verify --strict "$bin"
+            speech="$res/OpenDuets Speech.app/Contents/MacOS/speech-helper"
+            lipo -archs "$speech" | grep -q "x86_64" || { echo "::error::$speech lacks x86_64"; exit 1; }
+            lipo -archs "$speech" | grep -q "arm64" || { echo "::error::$speech lacks arm64"; exit 1; }
+            echo "ok (ad-hoc): $app"
+          done
+      - name: Refuse secrets, private keys, source maps and fixtures in the payload
+        run: |
+          for resources in \
+            release/mac-arm64/OpenDuets.app/Contents/Resources \
+            release/mac/OpenDuets.app/Contents/Resources; do
+            node --experimental-strip-types scripts/release-artifacts.ts --dir "$resources"
+            pnpm verify:release --dir "$resources"
+          done
+      - name: Report what was built
+        run: |
+          echo "version: $(node -p "require('./package.json').version")"
+          echo "commit:  $(git rev-parse HEAD)"
+          ls -lh release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mac-installers
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 14

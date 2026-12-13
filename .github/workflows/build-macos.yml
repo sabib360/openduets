@@ -1,0 +1,175 @@
+name: Build macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit, tag, or branch to build (defaults to the ref this is run from)"
+        required: false
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build macOS (DMG + ZIP)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Verify Xcode command line tools
+        run: |
+          xcode-select -p
+          for tool in swiftc lipo hdiutil codesign xcrun; do
+            command -v "$tool" > /dev/null || {
+              echo "::error::$tool is missing from the runner image"; exit 1; }
+          done
+          swiftc --version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Clean generated output
+        run: rm -rf dist dist-server dist-native release
+
+      - name: Typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm typecheck
+
+      - name: Detect macOS signing and notarization secrets
+        id: signing
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          signed=true
+          if [ -z "$MAC_CERT_P12_BASE64" ] || [ -z "$MAC_CERT_PASSWORD" ]; then
+            signed=false
+            echo "::warning::MAC_CERT_P12_BASE64 / MAC_CERT_PASSWORD not configured; building ad-hoc signed artifacts."
+          fi
+          notarize=false
+          if [ "$signed" = true ] \
+            && [ -n "$APPLE_API_KEY_P8_BASE64" ] \
+            && [ -n "$APPLE_API_KEY_ID" ] \
+            && [ -n "$APPLE_API_ISSUER_ID" ]; then
+            notarize=true
+          elif [ "$signed" = true ]; then
+            echo "::warning::Apple notarization secrets not configured; skipping notarization and stapling."
+          fi
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
+          echo "notarize=$notarize" >> "$GITHUB_OUTPUT"
+
+      - name: Import Developer ID certificate
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$MAC_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MAC_CERT_PASSWORD" -A \
+            -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Package macOS distributables (signed)
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.OPENDUETS_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.OPENDUETS_SUPABASE_ANON_KEY }}
+          OPENDUETS_WEB_URL: ${{ vars.OPENDUETS_WEB_URL }}
+        run: pnpm package:mac
+
+      - name: Package macOS distributables (ad-hoc / unsigned)
+        if: steps.signing.outputs.signed != 'true'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.OPENDUETS_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.OPENDUETS_SUPABASE_ANON_KEY }}
+          OPENDUETS_WEB_URL: ${{ vars.OPENDUETS_WEB_URL }}
+        run: pnpm package:mac:adhoc
+
+      - name: Verify updater feed and release payload
+        run: |
+          for app in release/mac-arm64/OpenDuets.app release/mac/OpenDuets.app; do
+            update="$app/Contents/Resources/app-update.yml"
+            test -f "$update" || { echo "::error::missing $update"; exit 1; }
+            codesign --verify --deep --strict "$app"
+            resources="$app/Contents/Resources"
+            node --experimental-strip-types scripts/release-artifacts.ts --dir "$resources"
+            pnpm verify:release --dir "$resources"
+          done
+
+      - name: Notarize macOS distributables
+        if: steps.signing.outputs.notarize == 'true'
+        env:
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          for f in release/*.dmg release/*.zip; do
+            out=$(xcrun notarytool submit "$f" \
+              --key "$RUNNER_TEMP/notary.p8" \
+              --key-id "$APPLE_API_KEY_ID" \
+              --issuer "$APPLE_API_ISSUER_ID" \
+              --wait 2>&1)
+            echo "$out" | tail -2
+            echo "$out" | grep -q "status: Accepted" || { echo "::error::notarization not Accepted for $f"; exit 1; }
+          done
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+      - name: Staple and refresh update metadata
+        if: steps.signing.outputs.notarize == 'true'
+        run: |
+          xcrun stapler staple release/OpenDuets-*-arm64.dmg
+          xcrun stapler staple release/OpenDuets-*-x64.dmg
+          xcrun stapler staple release/mac-arm64/OpenDuets.app
+          xcrun stapler staple release/mac/OpenDuets.app
+          v=$(node -p "require('./package.json').version")
+          rm -f "release/OpenDuets-$v-arm64.zip" "release/OpenDuets-$v-x64.zip"
+          ditto -c -k --sequesterRsrc --keepParent release/mac-arm64/OpenDuets.app "release/OpenDuets-$v-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent release/mac/OpenDuets.app "release/OpenDuets-$v-x64.zip"
+          node scripts/regenerate-blockmaps.mjs \
+            "release/OpenDuets-$v-arm64.zip" "release/OpenDuets-$v-x64.zip" \
+            "release/OpenDuets-$v-arm64.dmg" "release/OpenDuets-$v-x64.dmg"
+          node scripts/regenerate-mac-feed.mjs
+
+      - name: List built artifacts
+        run: ls -lh release/*.dmg release/*.zip release/*.blockmap release/latest-mac.yml
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-distributables
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/*.blockmap
+            release/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 14
