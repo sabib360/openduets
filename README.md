@@ -49,8 +49,8 @@ folds a single SSE event stream into state.
 
 | Platform | Download | Install |
 |---|---|---|
-| **macOS** (Apple silicon) | [OpenDuets.dmg](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets.dmg) | Drag it to Applications and open it. Signed and notarized. |
-| **macOS** (Intel) | [OpenDuets-intel.dmg](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets-intel.dmg) | Same app, built for Intel Macs. Signed and notarized. |
+| **macOS** (Apple silicon) | [OpenDuets.dmg](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets.dmg) | Drag it to Applications and open it. Ad-hoc signed and not notarized — right-click → Open the first time. |
+| **macOS** (Intel) | [OpenDuets-intel.dmg](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets-intel.dmg) | Same app, built for Intel Macs. Ad-hoc signed and not notarized — right-click → Open the first time. |
 | **Windows** (x64) | [OpenDuets-setup.exe](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets-setup.exe) | One-click, per-user, no admin rights. The installer is **not code-signed yet**, so SmartScreen shows "unknown publisher": **More info → Run anyway**. |
 | **Ubuntu 24.04** (x64) | [OpenDuets-amd64.deb](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets-amd64.deb) · [OpenDuets.AppImage](https://github.com/sabib360/openduets/releases/latest/download/OpenDuets.AppImage) | Install the `.deb` with APT (recommended), or make the AppImage executable and run it. Beta; GNOME is the supported desktop. |
 
